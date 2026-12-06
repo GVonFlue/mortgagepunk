@@ -7,6 +7,7 @@ import {
 } from "./content";
 import { type SiteImage } from "./images";
 import { SEED_SOCIAL_TILES, type SocialTile } from "./socialTiles";
+import { type OpenEvent } from "./rsvp";
 
 /**
  * Supabase access via PostgREST over plain fetch.
@@ -400,5 +401,71 @@ export async function createLead(l: Omit<Lead, "id" | "created_at">): Promise<bo
   } catch (err) {
     console.error("[db] lead insert failed (sheet + inbox still delivered):", err);
     return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// EVENTS AND RSVPS
+// ---------------------------------------------------------------------------
+// Events live in the Suite (Events screen), not in Backstage. The site reads
+// and writes them through two database functions and never touches the tables:
+// the functions decide what is public (open, real, upcoming), count the
+// seats, and put the person in the Suite. See mortgagepunk-suite,
+// supabase/migrations/20261206000033_event_rsvp.sql.
+
+/** Events taking RSVPs right now, soonest first. Empty when the database is
+ *  not connected or the read fails: an events page with nothing on it is
+ *  honest, an invented event is not, so there is no seed fallback here. */
+export async function getOpenEvents(): Promise<OpenEvent[]> {
+  return safeRead(
+    async () => (await rest<OpenEvent[] | null>("rpc/site_events", "POST", {})) ?? [],
+    [],
+    "site_events"
+  );
+}
+
+export type RsvpInput = {
+  event: string;
+  first: string;
+  last: string;
+  email: string;
+  phone: string;
+  company: string;
+  role: string;
+  guests: number;
+  interest: string;
+  howHeard: string;
+  consentText: string;
+};
+
+export type RsvpResult =
+  | { ok: true; status: "going" | "waitlist"; already: boolean; guests: number }
+  | { ok: false; reason: "missing" | "not_found" | "closed" | "unavailable" };
+
+/**
+ * Save one RSVP. Never throws: "unavailable" means the database could not be
+ * reached, and the caller decides what the visitor is told. It must never
+ * report a seat that was not saved.
+ */
+export async function saveRsvp(r: RsvpInput): Promise<RsvpResult> {
+  if (!dbReady()) return { ok: false, reason: "unavailable" };
+  try {
+    const out = await rest<RsvpResult>("rpc/site_event_rsvp", "POST", {
+      p_event: r.event,
+      p_first: r.first,
+      p_last: r.last,
+      p_email: r.email,
+      p_phone: r.phone,
+      p_company: r.company || null,
+      p_role: r.role || null,
+      p_guests: r.guests,
+      p_interest: r.interest || null,
+      p_how_heard: r.howHeard || null,
+      p_consent_text: r.consentText || null,
+    });
+    return out ?? { ok: false, reason: "unavailable" };
+  } catch (err) {
+    console.error("[db] rsvp failed:", err);
+    return { ok: false, reason: "unavailable" };
   }
 }
