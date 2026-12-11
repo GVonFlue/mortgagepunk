@@ -287,6 +287,9 @@ export default async function About() {
                 <Link href="/book?type=press" className={`${a.btn} ${a.btnOutline}`}>
                   Press enquiries &rarr;
                 </Link>
+                <Link href="/speaking" className={`${a.btn} ${a.btnOutline}`}>
+                  Speaker kit &rarr;
+                </Link>
               </div>
             </div>
             {/* Was a marked PhotoSlot. This is the real thing: Chris mid-talk

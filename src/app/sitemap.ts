@@ -31,6 +31,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ["/lending/investors", 0.8],
     ["/tools", 0.8],
     ["/about", 0.7],
+    ["/speaking", 0.6],
     ["/library", 0.7],
     ["/movement", 0.7],
     ["/team", 0.6],
