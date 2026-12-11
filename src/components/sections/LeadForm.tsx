@@ -4,11 +4,13 @@
 
 import { useState } from "react";
 import s from "../Site.module.css";
+import { useLeadGuard } from "@/lib/useLeadGuard";
 
 type Status = "idle" | "sending" | "sent" | "missing" | "error";
 
 export default function LeadForm() {
   const [status, setStatus] = useState<Status>("idle");
+  const guard = useLeadGuard();
   const [f, setF] = useState({
     first: "", last: "", email: "", phone: "", intent: "Buying a home", notes: "",
   });
@@ -26,7 +28,7 @@ export default function LeadForm() {
       const r = await fetch("/api/lead", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...f, source: "homepage" }),
+        body: JSON.stringify({ ...f, ...guard.extra(), source: "homepage" }),
       });
       setStatus(r.ok ? "sent" : "error");
     } catch {
@@ -84,6 +86,7 @@ export default function LeadForm() {
         <label htmlFor="notes">Anything we should know?</label>
         <textarea id="notes" value={f.notes} onChange={set("notes")} />
       </div>
+{guard.field}
       <div>
         <button
           type="button"

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import w from "@/components/ui/Modal.module.css";
 import { TICKET_PRICE } from "@/lib/event";
+import { useLeadGuard } from "@/lib/useLeadGuard";
 
 /**
  * The American Dream Conference waitlist, as a popup.
@@ -43,6 +44,7 @@ export default function WaitlistButton({
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [status, setStatus] = useState<Status>("idle");
+  const guard = useLeadGuard();
   const firstField = useRef<HTMLInputElement>(null);
 
   const [f, setF] = useState({
@@ -97,6 +99,7 @@ export default function WaitlistButton({
             .filter(Boolean)
             .join("\n"),
           source: "waitlist",
+          ...guard.extra(),
         }),
       });
       setStatus(r.ok ? "sent" : "error");
@@ -196,6 +199,7 @@ export default function WaitlistButton({
               </label>
             </div>
 
+{guard.field}
             <button
               type="button"
               className={w.submit}

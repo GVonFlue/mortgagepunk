@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createLead } from "@/lib/db";
 import { deliverLead } from "@/lib/leads";
+import { checkLead, withoutGuardFields } from "@/lib/guard";
 
 /**
  * Lead intake.
@@ -18,12 +19,26 @@ import { deliverLead } from "@/lib/leads";
  *   LEAD_WEBHOOK    optional second destination -> the CRM. See lib/leads.
  */
 export async function POST(req: Request) {
-  let body: Record<string, unknown>;
+  let raw: Record<string, unknown>;
   try {
-    body = await req.json();
+    raw = await req.json();
   } catch {
     return NextResponse.json({ ok: false, error: "bad json" }, { status: 400 });
   }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return NextResponse.json({ ok: false, error: "bad json" }, { status: 400 });
+  }
+
+  /* Spam guard (lib/guard). A flood from one address is refused. Anything
+     else doubtful is kept but never reaches the CRM, so GoHighLevel never
+     texts a number a bot typed in. The visitor sees the same thank-you. */
+  const check = checkLead(raw, req.headers);
+  if (check.verdict === "refuse") {
+    console.error("[lead] refused:", check.reason);
+    return NextResponse.json({ ok: false, error: "slow down" }, { status: 429 });
+  }
+  const held = check.verdict === "hold" ? check.reason : "";
+  const body = withoutGuardFields(raw);
 
   const source = String(body.source ?? "site");
 
@@ -52,6 +67,7 @@ export async function POST(req: Request) {
 
   const payload = {
     ...body,
+    ...(held ? { held } : {}),
     first,
     email,
     phone,
@@ -67,13 +83,14 @@ export async function POST(req: Request) {
     email,
     phone,
     intent: String(body.intent ?? ""),
-    notes: String(body.notes ?? ""),
+    notes: held ? `[Held back from the CRM: ${held}]\n${String(body.notes ?? "")}` : String(body.notes ?? ""),
     source,
   });
 
   /* Fans out to the sheet + inbox and, when it is configured, the CRM. See
      lib/leads: the legs settle independently. */
-  const delivery = await deliverLead(payload);
+  if (held) console.warn("[lead] held back from the CRM:", held, email);
+  const delivery = await deliverLead(payload, { crm: !held });
 
   /* SAVED ANYWHERE COUNTS AS SAVED. This used to fail whenever the email leg
      failed, even with the lead safely in the database, so the visitor was

@@ -80,7 +80,10 @@ function hasContact(p: LeadPayload): boolean {
   return Boolean(String(p.email ?? "").trim() || String(p.phone ?? "").trim());
 }
 
-export async function deliverLead(payload: LeadPayload): Promise<Delivery> {
+export async function deliverLead(
+  payload: LeadPayload,
+  opts: { crm?: boolean } = {}
+): Promise<Delivery> {
   const stamped: LeadPayload = {
     ...payload,
     receivedAt: payload.receivedAt ?? new Date().toISOString(),
@@ -93,7 +96,9 @@ export async function deliverLead(payload: LeadPayload): Promise<Delivery> {
   /* A Calendly booking is a pointer with no email or phone (see /api/lead).
      The CRM gets nothing it could make a contact from, and Calendly can tell
      the CRM about bookings itself, so it is not sent there. */
-  if (process.env.LEAD_WEBHOOK && hasContact(stamped)) {
+  /* opts.crm === false: the spam guard (lib/guard) held this lead back from
+     the CRM, so nothing texts the number until a person has looked. */
+  if (process.env.LEAD_WEBHOOK && opts.crm !== false && hasContact(stamped)) {
     legs.push(post("crm", process.env.LEAD_WEBHOOK, stamped, "application/json"));
   }
 

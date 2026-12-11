@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createLead } from "@/lib/db";
 import { TOPICS } from "@/lib/content";
 import { deliverLead } from "@/lib/leads";
+import { chatAllowed, fromThisSite, leadPaceOk } from "@/lib/guard";
 
 export const runtime = "nodejs";
 
@@ -210,6 +211,22 @@ async function extractLead(key: string, messages: Msg[]): Promise<Extracted> {
 }
 
 export async function POST(req: Request) {
+  /* Every reply costs API spend, so the assistant answers only pages on this
+     site, and only at a pace a person chats at (lib/guard). */
+  if (!fromThisSite(req.headers)) {
+    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
+  }
+  if (!chatAllowed(req.headers)) {
+    return NextResponse.json(
+      {
+        ok: true,
+        reply:
+          "You've sent a lot of messages in a short time, so I'm taking a breather. The team is one message away: use the form on this page and a person will come back to you.",
+      },
+      { status: 429 }
+    );
+  }
+
   let body: { messages?: Msg[] };
   try {
     body = await req.json();
@@ -317,7 +334,9 @@ export async function POST(req: Request) {
          function — a chat lead is not a lesser kind of lead. Not awaited:
          the visitor is waiting on the reply above, and delivery logs its own
          failures. */
-      void deliverLead(lead);
+      /* Same address limit as the forms (lib/guard): past it, kept but not
+         sent to the CRM, so GoHighLevel does not text it. */
+      void deliverLead(lead, { crm: leadPaceOk(req.headers) });
     }
 
     return NextResponse.json({ ok: true, reply, captured: completedNow });
