@@ -5,12 +5,14 @@
 import { useState } from "react";
 import s from "../Site.module.css";
 import { useLeadGuard } from "@/lib/useLeadGuard";
+import { useSmsConsent } from "@/lib/useSmsConsent";
 
 type Status = "idle" | "sending" | "sent" | "missing" | "error";
 
 export default function LeadForm() {
   const [status, setStatus] = useState<Status>("idle");
   const guard = useLeadGuard();
+  const consent = useSmsConsent();
   const [f, setF] = useState({
     first: "", last: "", email: "", phone: "", intent: "Buying a home", notes: "",
   });
@@ -28,7 +30,7 @@ export default function LeadForm() {
       const r = await fetch("/api/lead", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...f, ...guard.extra(), source: "homepage" }),
+        body: JSON.stringify({ ...f, ...guard.extra(), ...consent.extra(), source: "homepage" }),
       });
       setStatus(r.ok ? "sent" : "error");
     } catch {
@@ -86,6 +88,7 @@ export default function LeadForm() {
         <label htmlFor="notes">Anything we should know?</label>
         <textarea id="notes" value={f.notes} onChange={set("notes")} />
       </div>
+{consent.field}
 {guard.field}
       <div>
         <button

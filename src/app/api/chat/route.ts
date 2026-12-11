@@ -311,6 +311,7 @@ export async function POST(req: Request) {
         x.summary && `Summary: ${x.summary}`,
         x.timeline && `Timeline: ${x.timeline}`,
         x.state && `State: ${x.state}`,
+        "[No texting consent: reply by email or call]",
         "",
         transcript,
       ]
@@ -336,7 +337,9 @@ export async function POST(req: Request) {
          failures. */
       /* Same address limit as the forms (lib/guard): past it, kept but not
          sent to the CRM, so GoHighLevel does not text it. */
-      void deliverLead(lead, { crm: leadPaceOk(req.headers) });
+      /* Typing a number into a chat is not consent to texts (lib/consent):
+         GoHighLevel answers this lead by email or a call. */
+      void deliverLead({ ...lead, sms_consent: "no" }, { crm: leadPaceOk(req.headers) });
     }
 
     return NextResponse.json({ ok: true, reply, captured: completedNow });

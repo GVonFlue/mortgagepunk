@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createLead } from "@/lib/db";
 import { deliverLead } from "@/lib/leads";
 import { checkLead, withoutGuardFields } from "@/lib/guard";
+import { consentFrom, SMS_CONSENT_TEXT, SMS_CONSENT_VERSION } from "@/lib/consent";
 
 /**
  * Lead intake.
@@ -40,6 +41,21 @@ export async function POST(req: Request) {
   const held = check.verdict === "hold" ? check.reason : "";
   const body = withoutGuardFields(raw);
 
+  /* Texting consent (lib/consent). The record is the wording this server
+     knows the page showed, never text sent by the browser. GoHighLevel reads
+     sms_consent ("yes" / "no") and texts only on "yes". */
+  const textOk = consentFrom(raw);
+  const consentAt = new Date().toISOString();
+  const consent = {
+    sms_consent: textOk ? "yes" : "no",
+    sms_consent_text: textOk ? SMS_CONSENT_TEXT : "",
+    sms_consent_version: textOk ? SMS_CONSENT_VERSION : "",
+    sms_consent_at: textOk ? consentAt : "",
+  };
+  const consentNote = textOk
+    ? `[Texting OK, ${consentAt}, wording ${SMS_CONSENT_VERSION}: "${SMS_CONSENT_TEXT}"]`
+    : "[No texting consent: reply by email or call]";
+
   const source = String(body.source ?? "site");
 
   /* A Calendly booking arrives as a pointer, not a contact: the name, email
@@ -68,6 +84,7 @@ export async function POST(req: Request) {
   const payload = {
     ...body,
     ...(held ? { held } : {}),
+    ...consent,
     first,
     email,
     phone,
@@ -83,7 +100,7 @@ export async function POST(req: Request) {
     email,
     phone,
     intent: String(body.intent ?? ""),
-    notes: held ? `[Held back from the CRM: ${held}]\n${String(body.notes ?? "")}` : String(body.notes ?? ""),
+    notes: [held && `[Held back from the CRM: ${held}]`, consentNote, String(body.notes ?? "")].filter(Boolean).join("\n"),
     source,
   });
 
