@@ -5,6 +5,8 @@
 import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
 import s from "./Chat.module.css";
+import { useLeadGuard } from "@/lib/useLeadGuard";
+import { useSmsConsent } from "@/lib/useSmsConsent";
 
 /**
  * The assistant, as a full stage rather than a corner bubble.
@@ -82,6 +84,8 @@ export default function ChatStage({
   const [captured, setCaptured] = useState(false);
   const [lead, setLead] = useState({ first: "", email: "", phone: "" });
   const [leadErr, setLeadErr] = useState("");
+  const guard = useLeadGuard();
+  const consent = useSmsConsent({ compact: true });
   const listRef = useRef<HTMLDivElement>(null);
   const firstRender = useRef(true);
 
@@ -201,6 +205,8 @@ export default function ChatStage({
           intent: "Asked the assistant",
           notes: transcript,
           source: "chat",
+          ...guard.extra(),
+          ...consent.extra(),
         }),
       });
       if (!r.ok) throw new Error();
@@ -318,6 +324,8 @@ export default function ChatStage({
                     aria-label="Mobile"
                   />
                 </div>
+{consent.field}
+{guard.field}
                 {leadErr && <p className={s.captureErr}>{leadErr}</p>}
                 <div className={s.captureBtns}>
                   <button type="button" className={s.captureGo} onClick={submitLead} disabled={busy}>
