@@ -5,6 +5,8 @@
 import { useState } from "react";
 import s from "../Site.module.css";
 import { REQUEST_TYPES, type RequestKey } from "@/lib/booking";
+import { useLeadGuard } from "@/lib/useLeadGuard";
+import { useSmsConsent } from "@/lib/useSmsConsent";
 
 /**
  * Booking and appearance requests for Chris.
@@ -43,6 +45,8 @@ export default function BookingForm({
   initialTalk?: string;
 }) {
   const [status, setStatus] = useState<Status>("idle");
+  const guard = useLeadGuard();
+  const consent = useSmsConsent();
   const [f, setF] = useState({
     first: "", last: "", email: "", phone: "",
     type: initialType as RequestKey,
@@ -90,6 +94,8 @@ export default function BookingForm({
           intent: `Booking: ${REQUEST_TYPES[f.type]}`,
           notes: lines.join("\n"),
           source: "booking",
+          ...guard.extra(),
+          ...consent.extra(),
         }),
       });
       setStatus(r.ok ? "sent" : "error");
@@ -200,6 +206,8 @@ export default function BookingForm({
         />
       </div>
 
+{consent.field}
+{guard.field}
       <div>
         <button
           type="button"

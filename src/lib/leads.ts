@@ -46,15 +46,16 @@ export type Delivery = {
   results: { name: string; ok: boolean; detail?: string }[];
 };
 
-async function post(name: string, url: string, payload: LeadPayload) {
+async function post(name: string, url: string, payload: LeadPayload, contentType: string) {
   try {
     const r = await fetch(url, {
       method: "POST",
-      /* text/plain is not a mistake. Apps Script web apps reject a JSON
-         content-type preflight; the body is still JSON and is parsed as such
-         at the other end. A normal webhook accepts it happily, so one header
-         serves both and there is no per-destination special case. */
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      /* text/plain for the sheet is not a mistake: Apps Script web apps reject
+         a JSON content-type; the body is still JSON and is parsed as such at
+         the other end. The CRM leg says application/json, because
+         GoHighLevel's Inbound Webhook trigger (the CRM since Dec 2026) only
+         reads the fields out of a body it knows is JSON. */
+      headers: { "Content-Type": contentType },
       body: JSON.stringify(payload),
     });
     if (!r.ok) throw new Error(`${r.status}`);
@@ -75,7 +76,14 @@ async function post(name: string, url: string, payload: LeadPayload) {
   }
 }
 
-export async function deliverLead(payload: LeadPayload): Promise<Delivery> {
+function hasContact(p: LeadPayload): boolean {
+  return Boolean(String(p.email ?? "").trim() || String(p.phone ?? "").trim());
+}
+
+export async function deliverLead(
+  payload: LeadPayload,
+  opts: { crm?: boolean } = {}
+): Promise<Delivery> {
   const stamped: LeadPayload = {
     ...payload,
     receivedAt: payload.receivedAt ?? new Date().toISOString(),
@@ -83,10 +91,15 @@ export async function deliverLead(payload: LeadPayload): Promise<Delivery> {
 
   const legs: Promise<{ name: string; ok: boolean; detail?: string }>[] = [];
   if (process.env.LEAD_ENDPOINT) {
-    legs.push(post("sheet", process.env.LEAD_ENDPOINT, stamped));
+    legs.push(post("sheet", process.env.LEAD_ENDPOINT, stamped, "text/plain;charset=utf-8"));
   }
-  if (process.env.LEAD_WEBHOOK) {
-    legs.push(post("crm", process.env.LEAD_WEBHOOK, stamped));
+  /* A Calendly booking is a pointer with no email or phone (see /api/lead).
+     The CRM gets nothing it could make a contact from, and Calendly can tell
+     the CRM about bookings itself, so it is not sent there. */
+  /* opts.crm === false: the spam guard (lib/guard) held this lead back from
+     the CRM, so nothing texts the number until a person has looked. */
+  if (process.env.LEAD_WEBHOOK && opts.crm !== false && hasContact(stamped)) {
+    legs.push(post("crm", process.env.LEAD_WEBHOOK, stamped, "application/json"));
   }
 
   if (legs.length === 0) {

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createLead } from "@/lib/db";
 import { deliverLead } from "@/lib/leads";
+import { checkLead, withoutGuardFields } from "@/lib/guard";
+import { consentFrom, SMS_CONSENT_TEXT, SMS_CONSENT_VERSION } from "@/lib/consent";
 
 /**
  * Lead intake.
@@ -18,12 +20,41 @@ import { deliverLead } from "@/lib/leads";
  *   LEAD_WEBHOOK    optional second destination -> the CRM. See lib/leads.
  */
 export async function POST(req: Request) {
-  let body: Record<string, unknown>;
+  let raw: Record<string, unknown>;
   try {
-    body = await req.json();
+    raw = await req.json();
   } catch {
     return NextResponse.json({ ok: false, error: "bad json" }, { status: 400 });
   }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return NextResponse.json({ ok: false, error: "bad json" }, { status: 400 });
+  }
+
+  /* Spam guard (lib/guard). A flood from one address is refused. Anything
+     else doubtful is kept but never reaches the CRM, so GoHighLevel never
+     texts a number a bot typed in. The visitor sees the same thank-you. */
+  const check = checkLead(raw, req.headers);
+  if (check.verdict === "refuse") {
+    console.error("[lead] refused:", check.reason);
+    return NextResponse.json({ ok: false, error: "slow down" }, { status: 429 });
+  }
+  const held = check.verdict === "hold" ? check.reason : "";
+  const body = withoutGuardFields(raw);
+
+  /* Texting consent (lib/consent). The record is the wording this server
+     knows the page showed, never text sent by the browser. GoHighLevel reads
+     sms_consent ("yes" / "no") and texts only on "yes". */
+  const textOk = consentFrom(raw);
+  const consentAt = new Date().toISOString();
+  const consent = {
+    sms_consent: textOk ? "yes" : "no",
+    sms_consent_text: textOk ? SMS_CONSENT_TEXT : "",
+    sms_consent_version: textOk ? SMS_CONSENT_VERSION : "",
+    sms_consent_at: textOk ? consentAt : "",
+  };
+  const consentNote = textOk
+    ? `[Texting OK, ${consentAt}, wording ${SMS_CONSENT_VERSION}: "${SMS_CONSENT_TEXT}"]`
+    : "[No texting consent: reply by email or call]";
 
   const source = String(body.source ?? "site");
 
@@ -52,6 +83,8 @@ export async function POST(req: Request) {
 
   const payload = {
     ...body,
+    ...(held ? { held } : {}),
+    ...consent,
     first,
     email,
     phone,
@@ -67,13 +100,14 @@ export async function POST(req: Request) {
     email,
     phone,
     intent: String(body.intent ?? ""),
-    notes: String(body.notes ?? ""),
+    notes: [held && `[Held back from the CRM: ${held}]`, consentNote, String(body.notes ?? "")].filter(Boolean).join("\n"),
     source,
   });
 
   /* Fans out to the sheet + inbox and, when it is configured, the CRM. See
      lib/leads: the legs settle independently. */
-  const delivery = await deliverLead(payload);
+  if (held) console.warn("[lead] held back from the CRM:", held, email);
+  const delivery = await deliverLead(payload, { crm: !held });
 
   /* SAVED ANYWHERE COUNTS AS SAVED. This used to fail whenever the email leg
      failed, even with the lead safely in the database, so the visitor was
