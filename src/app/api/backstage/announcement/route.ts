@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { guard, fail } from "../_guard";
 import { saveAnnouncement, getAnnouncement } from "@/lib/db";
 import { LIMITS } from "@/lib/content";
+import { normalizeSiteHref } from "@/lib/siteLink";
 
 export const runtime = "nodejs";
 
@@ -19,7 +20,7 @@ export async function PUT(req: Request) {
     await saveAnnouncement({
       enabled: Boolean(a.enabled),
       text: String(a.text ?? "").trim().slice(0, LIMITS.announcement),
-      href: String(a.href ?? "").trim().slice(0, 400),
+      href: normalizeSiteHref(String(a.href ?? "")).slice(0, 400),
     });
     return NextResponse.json({ ok: true });
   } catch (e) {

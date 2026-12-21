@@ -6,6 +6,7 @@ import { useState } from "react";
 import s from "./Backstage.module.css";
 import { Field } from "./Field";
 import { LIMITS, type Announcement } from "@/lib/content";
+import { normalizeSiteHref, isInternalHref } from "@/lib/siteLink";
 
 export default function AnnouncementEditor({
   initial, configured,
@@ -65,7 +66,8 @@ export default function AnnouncementEditor({
           onChange={(v) => setA({ ...a, text: v })} max={LIMITS.announcement}
           help="One sentence. It has to read at a glance from the top of the page." />
         <Field label="Where it links" value={a.href}
-          onChange={(v) => setA({ ...a, href: v })} />
+          onChange={(v) => setA({ ...a, href: v })}
+          help={linkHelp(a.href)} />
       </div>
 
       <div className={s.card}>
@@ -97,4 +99,16 @@ export default function AnnouncementEditor({
       {toast && <div className={s.toast}>{toast}</div>}
     </>
   );
+}
+
+/** Says, in plain words, where the bar will actually send people. */
+function linkHelp(raw: string): string {
+  const href = normalizeSiteHref(raw);
+  if (!href) return "Leave empty for no link. For a page on this site, a path like /movement is best.";
+  if (isInternalHref(href)) {
+    return href !== raw.trim()
+      ? `This is a page on this site, so it will be saved as ${href} and open in the same tab.`
+      : "A page on this site. Opens in the same tab.";
+  }
+  return "Another website. Opens in a new tab.";
 }
