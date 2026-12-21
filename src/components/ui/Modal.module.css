@@ -166,3 +166,8 @@
   .bookPanel .title{font-size:clamp(23px,7vw,30px)}
   .embedWrap{margin-top:12px}
 }
+
+/* CallBooking's first step: name and email before the calendar. It sits in
+   the ordinary panel, not the tall booking frame. */
+.details{margin:0}
+.consent{margin-top:16px}

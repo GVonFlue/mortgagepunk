@@ -93,9 +93,10 @@ export async function deliverLead(
   if (process.env.LEAD_ENDPOINT) {
     legs.push(post("sheet", process.env.LEAD_ENDPOINT, stamped, "text/plain;charset=utf-8"));
   }
-  /* A Calendly booking is a pointer with no email or phone (see /api/lead).
-     The CRM gets nothing it could make a contact from, and Calendly can tell
-     the CRM about bookings itself, so it is not sent there. */
+  /* A lead with no email and no phone (an old-style Calendly pointer) gives
+     the CRM nothing it could make a contact from, so it is not sent there.
+     /api/lead also passes crm: false for the "booked" pointer that follows a
+     Calendly booking, whose person already reached the CRM a minute earlier. */
   /* opts.crm === false: the spam guard (lib/guard) held this lead back from
      the CRM, so nothing texts the number until a person has looked. */
   if (process.env.LEAD_WEBHOOK && opts.crm !== false && hasContact(stamped)) {
