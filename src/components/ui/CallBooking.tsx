@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import w from "@/components/ui/Modal.module.css";
 import { CALENDLY_URL, EXTERNAL } from "@/lib/links";
+import { useLeadGuard } from "@/lib/useLeadGuard";
+import { useSmsConsent } from "@/lib/useSmsConsent";
 
 /**
  * "Schedule a call with Chris" — his real Calendly, inside our own frame.
@@ -38,14 +40,20 @@ import { CALENDLY_URL, EXTERNAL } from "@/lib/links";
  * is read from the browser rather than hard-coded, which also means it is
  * correct on a preview deployment without anyone remembering to change it.
  *
- * THE BOOKING STILL REACHES OUR PIPELINE. Calendly emails Chris and writes it
- * to his own calendar, but on its own the lead would exist only in Calendly.
- * The listener below catches `calendly.event_scheduled` and posts it to
- * /api/lead like every other form, so it lands in Backstage and the sheet with
- * the rest. Calendly does not put the invitee's name or email in that message
- * — only the URIs of the event and the invitee — so the record is a pointer,
- * not a contact. Resolving it to a name needs a Calendly API token; see the
- * note on the fetch.
+ * NAME AND EMAIL FIRST (Dec 2026). Calendly's message back to this page
+ * carries only the URIs of the event and the invitee, never the name or the
+ * email, so a visitor who opened the calendar and left — or booked — was a
+ * lead nobody could answer. Now the modal opens on a short step that asks
+ * for a first name and an email (phone and the texting box optional), posts
+ * that to /api/lead like every other form, and only then shows the calendar,
+ * with the name and email already filled in on Calendly's own form. The
+ * visitor types them once. That first post is what reaches the CRM and the
+ * instant reply.
+ *
+ * The listener below still catches `calendly.event_scheduled` and posts a
+ * short `booked: true` record with the same email, so Backstage and the Suite
+ * see that the call was actually booked. /api/lead keeps that one out of the
+ * CRM, so nobody gets the instant reply twice.
  *
  * Rendered through a portal into <body>: the Ask section is a stacking
  * context, and a fixed overlay inside one is trapped by it. Same reason the
@@ -55,7 +63,10 @@ import { CALENDLY_URL, EXTERNAL } from "@/lib/links";
 /** Calendly's own origin, so a message from anywhere else is ignored. */
 const CALENDLY_ORIGIN = "https://calendly.com";
 
-type Phase = "booking" | "booked";
+type Phase = "details" | "booking" | "booked";
+
+/** The same shape check /api/lead makes, so the visitor hears about a typo before the round trip. */
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export default function CallBooking({
   className = "",
@@ -98,7 +109,16 @@ export default function CallBooking({
      there is nothing for the flag to protect against. Dropping it also drops
      a render pass on every mount of every button on the page. */
   const [open, setOpen] = useState(false);
-  const [phase, setPhase] = useState<Phase>("booking");
+  const [phase, setPhase] = useState<Phase>("details");
+  const [who, setWho] = useState({ first: "", email: "", phone: "" });
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState("");
+  /* The email the details step saved, so the booked record can be tied to
+     the same person. Empty until that step has gone through. */
+  const [savedEmail, setSavedEmail] = useState("");
+  const guard = useLeadGuard();
+  const consent = useSmsConsent({ compact: true });
+  const firstField = useRef<HTMLInputElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [src, setSrc] = useState("");
@@ -113,7 +133,7 @@ export default function CallBooking({
    * cheap enough to rebuild each time the modal opens, which keeps it correct
    * if the page was navigated between hostnames.
    */
-  const build = useCallback(() => {
+  const build = useCallback((person: { first: string; email: string; phone: string }) => {
     const q = new URLSearchParams({
       embed_domain: window.location.hostname,
       embed_type: "Inline",
@@ -132,6 +152,14 @@ export default function CallBooking({
       text_color: "17110E",
       background_color: "FBFBFB",
     });
+    /* Pre-fill Calendly's own form with what the visitor just typed, so they
+       are not asked twice. `name` and `email` are Calendly's documented
+       pre-fill parameters; `location` fills the phone number on an event
+       whose location is "I will call the invitee", and is ignored on any
+       other kind. */
+    if (person.first.trim()) q.set("name", person.first.trim());
+    if (person.email.trim()) q.set("email", person.email.trim());
+    if (person.phone.trim()) q.set("location", person.phone.trim());
     return `${url}?${q.toString()}`;
   }, [url]);
 
@@ -140,11 +168,72 @@ export default function CallBooking({
      second render pass every time the modal appears — and React now flags it,
      correctly, as a cascading render. */
   function show() {
-    setSrc(build());
+    setSrc("");
+    setReady(false);
+    setFailed(false);
+    setErr("");
+    setSending(false);
+    /* Somebody who already gave their details on this page visit goes
+       straight to the calendar; there is nothing new to ask them. */
+    if (savedEmail) {
+      setSrc(build(who));
+      setPhase("booking");
+    } else {
+      setPhase("details");
+    }
+    setOpen(true);
+  }
+
+  /* The details step. The lead is posted BEFORE the calendar appears, so a
+     visitor who looks at the times and leaves can still be answered.
+
+     A failure that is the visitor's to fix (no name, a mistyped email) stops
+     here with a message. Any other failure — our server, their connection —
+     does NOT: the calendar opens anyway, because a booking is worth more
+     than our copy of the lead, and Calendly still has the name and email
+     from the pre-fill. */
+  async function toCalendar() {
+    const first = who.first.trim();
+    const email = who.email.trim();
+    if (!first || !email) {
+      setErr("Your first name and email are needed, so Chris can reach you.");
+      return;
+    }
+    if (!EMAIL_RE.test(email)) {
+      setErr("That email doesn’t look right. Check it and try again.");
+      return;
+    }
+    setErr("");
+    setSending(true);
+    try {
+      const r = await fetch("/api/lead", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          first,
+          email,
+          phone: who.phone.trim(),
+          intent: `Opened Calendly — ${title} ${accent}`.trim(),
+          notes: "Gave their name and email, then was shown Chris’s calendar. A booking, if they make one, follows as its own record.",
+          source,
+          ...guard.extra(),
+          ...consent.extra(),
+        }),
+      });
+      if (r.status === 400) {
+        setSending(false);
+        setErr("Check your name and email and try again.");
+        return;
+      }
+    } catch {
+      /* Network trouble: carry on to the calendar, see above. */
+    }
+    setSavedEmail(email);
+    setSending(false);
+    setSrc(build({ first, email, phone: who.phone }));
     setReady(false);
     setFailed(false);
     setPhase("booking");
-    setOpen(true);
   }
 
   /* Escape closes it, focus moves into the panel, and the page behind stops
@@ -162,7 +251,8 @@ export default function CallBooking({
     const opener = trigger.current;
     document.body.style.overflow = "hidden";
     document.addEventListener("keydown", onKey);
-    panel.current?.focus({ preventScroll: true });
+    if (firstField.current) firstField.current.focus({ preventScroll: true });
+    else panel.current?.focus({ preventScroll: true });
     return () => {
       document.body.style.overflow = prev;
       document.removeEventListener("keydown", onKey);
@@ -200,13 +290,11 @@ export default function CallBooking({
            so a failure here must never surface as an error in front of
            somebody who has just successfully booked a call. It is bookkeeping.
 
-           WHAT GOES IN AND WHAT DOES NOT. Calendly's message carries URIs for
-           the event and the invitee and nothing else; the name, email and
-           phone the visitor typed stay inside Calendly. So this writes a
-           pointer. Turning it into a contact record needs a Calendly personal
-           access token and a call to /scheduled_events/{uuid}/invitees from
-           the server — worth doing when the CRM webhook goes in, and the URIs
-           below are exactly what that call needs. */
+           WHAT GOES IN. Calendly's message carries URIs for the event and
+           the invitee and nothing else, so the name and email come from the
+           details step. `booked: true` keeps this record out of the CRM in
+           /api/lead: the person reached it with the details step already,
+           and a second post would send them the instant reply twice. */
         const p = data.payload as
           | { event?: { uri?: string }; invitee?: { uri?: string } }
           | undefined;
@@ -214,16 +302,20 @@ export default function CallBooking({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            booked: true,
+            first: who.first.trim(),
+            email: savedEmail,
             intent: `Booked via Calendly — ${title} ${accent}`.trim(),
             notes: [
-              "Booked directly through the Calendly embed on the home page.",
-              "Name, email and phone are on the Calendly invite.",
+              "Booked a time through the Calendly embed on the site.",
+              "The phone number and any answers are on the Calendly invite.",
               p?.event?.uri && `Event: ${p.event.uri}`,
               p?.invitee?.uri && `Invitee: ${p.invitee.uri}`,
             ]
               .filter(Boolean)
               .join("\n"),
             source,
+            ...guard.extra(),
           }),
         }).catch(() => {});
       }
@@ -233,7 +325,10 @@ export default function CallBooking({
     return () => window.removeEventListener("message", onMessage);
     // title and accent are in here because the lead's intent line is built
     // from them, so a footer booking is tellable apart from a hero one.
-  }, [open, source, title, accent]);
+    // guard is left out on purpose: it is a fresh object every render, and
+    // its extra() only reads a ref and the hidden field's value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, source, title, accent, who.first, savedEmail]);
 
   /* The escape hatch appears on a timer rather than on an event, because the
      failure mode here is silence: a privacy extension or a locked-down
@@ -241,10 +336,10 @@ export default function CallBooking({
      seconds is long enough that a slow connection does not get told the site
      is broken, and short enough that nobody is left staring at a spinner. */
   useEffect(() => {
-    if (!open || ready) return;
+    if (!open || ready || phase !== "booking") return;
     const t = setTimeout(() => setFailed(true), 7000);
     return () => clearTimeout(t);
-  }, [open, ready]);
+  }, [open, ready, phase]);
 
   const modal = (
     <div
@@ -254,7 +349,9 @@ export default function CallBooking({
       <div
         ref={panel}
         tabIndex={-1}
-        className={`${w.panel} ${w.bookPanel}`}
+        /* The tall booking frame only once the calendar is showing. The
+           details step is a short form and sits in the ordinary panel. */
+        className={phase === "details" ? w.panel : `${w.panel} ${w.bookPanel}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="cb-title"
@@ -290,6 +387,80 @@ export default function CallBooking({
               Back to the site <span aria-hidden="true">&rarr;</span>
             </button>
           </div>
+        ) : phase === "details" ? (
+          /* A real form, so Enter submits it and the browser offers its
+             autofill. Same frame and words as the calendar step, so it reads
+             as the first half of one thing rather than a detour. */
+          <form
+            className={w.details}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void toCalendar();
+            }}
+            noValidate
+          >
+            <span className={w.kick}>{kicker}</span>
+            <h2 id="cb-title" className={w.title}>
+              {title}
+              <em>{accent}</em>
+            </h2>
+            <p className={w.lede}>
+              First, who&rsquo;s booking? Then pick a time on Chris&rsquo;s
+              calendar. If the time doesn&rsquo;t work out, this is how he
+              gets back to you.
+            </p>
+
+            <div className={w.grid}>
+              <label className={w.field}>
+                <span>First name</span>
+                <input
+                  ref={firstField}
+                  value={who.first}
+                  onChange={(e) => setWho({ ...who, first: e.target.value })}
+                  autoComplete="given-name"
+                  required
+                />
+              </label>
+              <label className={w.field}>
+                <span>Email</span>
+                <input
+                  type="email"
+                  value={who.email}
+                  onChange={(e) => setWho({ ...who, email: e.target.value })}
+                  autoComplete="email"
+                  inputMode="email"
+                  required
+                />
+              </label>
+              <label className={`${w.field} ${w.wide}`}>
+                <span>Mobile (optional)</span>
+                <input
+                  type="tel"
+                  value={who.phone}
+                  onChange={(e) => setWho({ ...who, phone: e.target.value })}
+                  autoComplete="tel"
+                />
+              </label>
+            </div>
+
+            <div className={w.consent}>{consent.field}</div>
+            {guard.field}
+
+            <button type="submit" className={w.submit} disabled={sending}>
+              {sending ? "One second…" : "Pick a time"}{" "}
+              <span aria-hidden="true">&rarr;</span>
+            </button>
+            {err && (
+              <p className={w.err} role="alert">
+                {err}
+              </p>
+            )}
+            <p className={w.disc}>
+              No credit pull. We don&rsquo;t sell your information. Chris
+              Waipa &middot; NMLS #339232. This is a conversation, not an
+              application.
+            </p>
+          </form>
         ) : (
           <>
             <div className={w.bookHead}>
