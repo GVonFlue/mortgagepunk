@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { frameAncestors } from "./src/lib/embed";
 
 /**
  * The conference domains both land on /movement.
@@ -54,6 +55,25 @@ const nextConfig: NextConfig = {
       // is ever moved onto a custom domain.
       ...supabaseHost(),
     ],
+  },
+  /* /embed is the one part of this site meant to sit in a frame on another
+     site (the assistant on mortgagepunklive.com, see src/lib/embed.ts). Only
+     the sites listed there may frame it. The script tag that site pastes in
+     is fetched from /embed/chat.js, so it may be loaded from anywhere. */
+  async headers() {
+    return [
+      {
+        source: "/embed/:path*",
+        headers: [{ key: "Content-Security-Policy", value: `frame-ancestors ${frameAncestors()}` }],
+      },
+      {
+        source: "/embed/chat.js",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=300" },
+          { key: "Access-Control-Allow-Origin", value: "*" },
+        ],
+      },
+    ];
   },
   async redirects() {
     return [

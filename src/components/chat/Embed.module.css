@@ -1,0 +1,9 @@
+/* The chat as the whole page, for the frame on mortgagepunklive.com.
+   The frame itself is sized and placed by public/embed/chat.js on the host
+   page; in here the sheet simply fills it. Doubled selector so it beats the
+   .dock placement (and its phone media query) whatever order they load in. */
+.fill.fill{position:fixed;inset:0;left:0;top:0;right:0;bottom:0;transform:none;animation:none;translate:none;
+  width:100%;height:100%;max-height:none;filter:none;margin:0}
+.ground{position:fixed;inset:0;background:transparent}
+/* The root layout paints the page dark; inside the frame only the paper shows. */
+:global(html:has([data-mp-embed])),:global(body:has([data-mp-embed])){background:transparent !important}
