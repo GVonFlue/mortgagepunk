@@ -2,6 +2,7 @@ import Link from "next/link";
 import s from "../Site.module.css";
 import b from "../blog/Blog.module.css";
 import Markdown, { Inline } from "../blog/Markdown";
+import CallBooking from "../ui/CallBooking";
 import { postDate, type BlogPost } from "@/lib/blog";
 import { SITE_URL } from "@/lib/siteUrl";
 
@@ -83,7 +84,10 @@ export default function BlogArticle({ post, more }: { post: BlogPost; more: Blog
               Every file is different. If this raised a question about yours, book a call with the team or start your application. No pressure, no runaround.
             </p>
             <div className={b.ctaRow}>
-              <Link href="/book" className={`${s.btn} ${s.btnSolid}`}>Book a call &rarr;</Link>
+              {/* The same call booking as the rest of the site: asks name and
+                  email, then opens Chris's calendar. (/book is for speaking
+                  and press, not loans.) */}
+              <CallBooking className={`${s.btn} ${s.btnSolid}`} label="Book a call" source="calendly-booking" />
               <Link href="/get-approved" className={`${s.btn} ${s.btnGhost}`}>Get approved &rarr;</Link>
             </div>
           </aside>
