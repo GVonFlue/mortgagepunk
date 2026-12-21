@@ -50,7 +50,9 @@ const SITE_MAP = `/                 home
 /movement         the American Dream Conference
 /freebies         free guides
 /merch            merch
-/testimonials     client stories`;
+/testimonials     client stories
+/events           live events and RSVPs (seats for upcoming nights)
+/book             booking Chris to speak, a podcast, press or a partnership (NOT loans)`;
 
 /**
  * The system prompt, with today's date baked in.

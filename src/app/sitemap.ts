@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { getTopics } from "@/lib/db";
+import { getPosts } from "@/lib/blog";
 import { topicSlug } from "@/lib/library";
 import { SITE_URL } from "@/lib/siteUrl";
 
@@ -32,6 +33,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ["/tools", 0.8],
     ["/about", 0.7],
     ["/library", 0.7],
+    ["/blog", 0.6],
     ["/movement", 0.7],
     ["/events", 0.7],
     ["/team", 0.6],
@@ -64,6 +66,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   } catch (e) {
     console.error("[sitemap] topic list unavailable:", e);
+  }
+
+  // Approved articles only: samples never load in a production build.
+  for (const p of await getPosts()) {
+    if (p.sample) continue;
+    entries.push({
+      url: `${base}/blog/${p.slug}`,
+      lastModified: new Date(p.date),
+      changeFrequency: "yearly",
+      priority: 0.5,
+    });
   }
 
   return entries;
