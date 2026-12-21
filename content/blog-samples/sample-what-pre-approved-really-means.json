@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "slug": "sample-what-pre-approved-really-means",
+  "title": "What \"pre-approved\" really means (and what it doesn't)",
+  "meta_description": "SAMPLE ARTICLE for the design preview. Pre-approved, pre-qualified, approved: three words people mix up, and why the difference matters when you make an offer.",
+  "target_keyword": "what does pre-approved mean",
+  "body_md": "Somebody on the show asked a question I hear every week: *\"I got pre-approved online in five minutes. So I'm good, right?\"*\n\nMaybe. It depends on what actually happened in those five minutes.\n\n## Three words people mix up\n\n- **Pre-qualified** usually means someone looked at numbers *you told them*. Nobody checked anything.\n- **Pre-approved** should mean a lender pulled your credit and looked at real documents.\n- **Approved** means an underwriter signed off on the loan for a specific house.\n\nThe problem is that the industry uses the first two like they're the same thing. They're not.\n\n> A letter is only as strong as the work behind it.\n\n## Why it matters when you make an offer\n\nWhen a seller's agent looks at your letter, they're asking one question: *is this deal going to fall apart?* A letter backed by real documents answers that question. A letter backed by a five-minute form doesn't.\n\n## What to bring to a real pre-approval\n\n1. Recent pay stubs\n2. W-2s or tax returns\n3. Bank statements\n4. A photo ID\n\nThat's the boring part. The point is that the surprises happen *before* you fall in love with a house, not after.\n\n---\n\nIf you want to see how the steps fit together, the [library](/library) walks through the whole process.",
+  "faq": [
+    { "q": "Does a pre-approval hurt my credit?", "a": "SAMPLE ANSWER. A credit check is part of a real pre-approval. Ask your loan officer how it will show up for you before they run it." },
+    { "q": "How long is a pre-approval good for?", "a": "SAMPLE ANSWER. It depends on the lender and on your documents staying current. Ask the team when yours should be refreshed." }
+  ],
+  "image": null,
+  "author": "Chris Waipa",
+  "site": "https://mortgagepunk.com",
+  "source_asset_id": "00000000-0000-4000-8000-000000000000",
+  "approved_by": "sample-not-approved",
+  "approved_at": "2026-12-21T15:00:00.000Z"
+}
