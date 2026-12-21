@@ -19,7 +19,7 @@ export type LeadKind = "tickets" | "speaking" | "chat" | "calls" | "contact";
 export const LEAD_KINDS: { key: LeadKind; label: string; blurb: string; sources: string[] }[] = [
   { key: "tickets", label: "Ticket list", blurb: "The American Dream Conference waitlist.", sources: ["waitlist"] },
   { key: "speaking", label: "Book Chris", blurb: "Speaking and media requests from /book.", sources: ["booking"] },
-  { key: "chat", label: "Ask Mortgage Punk", blurb: "People who left their details with the assistant.", sources: ["chat"] },
+  { key: "chat", label: "Ask Mortgage Punk", blurb: "People who left their details with the assistant (here or on mortgagepunklive.com).", sources: ["chat", "chat-mortgagepunklive"] },
   { key: "calls", label: "Calls booked", blurb: "People who opened Chris's Calendly (name and email asked first), and the calls they booked.", sources: BOOKING_SOURCES },
   { key: "contact", label: "Contact forms", blurb: "Everything else.", sources: [] },
 ];

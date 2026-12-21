@@ -15,7 +15,12 @@ import { useState, useRef, useEffect, useCallback } from "react";
 
 export type Msg = { role: "user" | "assistant"; content: string };
 
-export function useChatThread() {
+/**
+ * `site` is set only by the embedded chat on another site (see EmbedChat),
+ * so a lead from there can be told apart. Unset on mortgagepunk.com.
+ */
+export function useChatThread(opts: { site?: string } = {}) {
+  const site = opts.site;
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
@@ -64,7 +69,7 @@ export function useChatThread() {
         const r = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: next }),
+          body: JSON.stringify(site ? { messages: next, site } : { messages: next }),
         });
         const j = await r.json();
         setMsgs([
@@ -86,7 +91,7 @@ export function useChatThread() {
       }
       setBusy(false);
     },
-    [busy, msgs]
+    [busy, msgs, site]
   );
 
   return { open, setOpen, q, setQ, busy, msgs, send, listRef, inputRef };

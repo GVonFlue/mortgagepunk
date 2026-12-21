@@ -3,6 +3,7 @@ import { createLead } from "@/lib/db";
 import { TOPICS } from "@/lib/content";
 import { deliverLead } from "@/lib/leads";
 import { chatAllowed, fromThisSite, leadPaceOk } from "@/lib/guard";
+import { EMBED_SITES, embedSite } from "@/lib/embed";
 
 export const runtime = "nodejs";
 
@@ -229,7 +230,7 @@ export async function POST(req: Request) {
     );
   }
 
-  let body: { messages?: Msg[] };
+  let body: { messages?: Msg[]; site?: string };
   try {
     body = await req.json();
   } catch {
@@ -237,6 +238,7 @@ export async function POST(req: Request) {
   }
 
   const messages = Array.isArray(body.messages) ? body.messages.slice(-16) : [];
+  const site = embedSite(body.site);
   if (messages.length === 0) {
     return NextResponse.json({ ok: false, error: "No message" }, { status: 400 });
   }
@@ -326,9 +328,10 @@ export async function POST(req: Request) {
         last: x.last?.trim() || "",
         email: now.email,
         phone: now.phone,
-        intent: x.intent ? `Asked the assistant — ${x.intent}` : "Asked the assistant",
+        intent: `Asked the assistant${site ? ` on ${EMBED_SITES[site].label}` : ""}${x.intent ? ` — ${x.intent}` : ""}`,
         notes,
-        source: "chat",
+        // A chat shown on another site (lib/embed) is tagged with that site.
+        source: site ? `chat-${site}` : "chat",
       };
 
       await createLead(lead);

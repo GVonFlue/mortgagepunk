@@ -33,7 +33,9 @@ export default function ChatLauncher() {
   const pathname = usePathname();
   // Also off on /wheel: that page is projected at live drawings, where a chat
   // bubble or the band starting up would be in the way.
-  const inBackstage = (pathname?.startsWith("/backstage") || pathname === "/wheel") ?? false;
+  // And off on /embed: those pages live inside a frame on another site
+  // (mortgagepunklive.com), which has its own launcher. See public/embed/chat.js.
+  const inBackstage = (pathname?.startsWith("/backstage") || pathname === "/wheel" || pathname?.startsWith("/embed")) ?? false;
 
   const chat = useChatThread();
   const [claimed, setClaimed] = useState(false);
