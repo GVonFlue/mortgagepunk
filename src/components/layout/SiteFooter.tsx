@@ -173,7 +173,7 @@ export default function SiteFooter() {
         &copy; {new Date().getFullYear()} Mortgage Punk.{" "}
         {/* ProyTech footer credit: a plain link, same tab, no nofollow, no
             tracking, styled like the rest of this line (Dec 22, 2026). */}
-        <a className={s.byline} href="https://www.getproytech.com/">
+        <a className={s.byline} style={{ color: "inherit" }} href="https://www.getproytech.com/">
           Website by ProyTech
         </a>
       </div>
