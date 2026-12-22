@@ -170,16 +170,12 @@ export default function SiteFooter() {
         Chris Waipa &middot; NMLS #339232. Mortgage Punk is a brand. Lending is
         conducted through Neighborhood Loans.
         <br />
-        &copy; {new Date().getFullYear()} Mortgage Punk. Site by{" "}
-        <a
-          className={s.byline}
-          href="https://getproytech.com"
-          target="_blank"
-          rel="noopener"
-        >
-          ProyTech
+        &copy; {new Date().getFullYear()} Mortgage Punk.{" "}
+        {/* ProyTech footer credit: a plain link, same tab, no nofollow, no
+            tracking, styled like the rest of this line (Dec 22, 2026). */}
+        <a className={s.byline} href="https://www.getproytech.com/">
+          Website by ProyTech
         </a>
-        .
       </div>
     </footer>
   );
